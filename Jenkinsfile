@@ -1,45 +1,98 @@
 pipeline {
-    agent { label 'built-in' }
+    agent {
+        label 'java-slave'
+    }
+
+    options {
+        skipDefaultCheckout(true)
+    }
+
+    environment {
+        DOCKERHUB_NAMESPACE = 'pulkitsrivastava1521'
+    }
 
     stages {
+
         stage('SCM Checkout') {
             steps {
-                echo 'Source code checked out from GitHub'
+                echo 'Checking out source code from GitHub'
+                git branch: 'master',
+                    url: 'https://github.com/Pulkit1521/java-webapp-project.git'
             }
         }
 
-        stage('Check Java and Maven') {
+        stage('Check Environment') {
             steps {
-                sh 'java -version'
-                sh 'mvn -version'
+                sh '''
+                    echo "===== HOSTNAME ====="
+                    hostname
+                    echo "===== JAVA ====="
+                    java -version
+                    echo "===== MAVEN ====="
+                    mvn -version
+                    echo "===== DOCKER ====="
+                    docker --version
+                '''
             }
         }
 
-        stage('Build Application') {
+        stage('Build JAR') {
             steps {
-                sh 'mvn clean package'
+                sh 'mvn -B clean package'
+                sh 'ls -lh target/pulkit_service1.jar'
             }
         }
 
-        stage('Verify and Archive JAR') {
+        stage('Build WAR') {
             steps {
-                sh 'ls -lh target/*.jar'
+                sh 'mvn -B -f pom-war.xml package'
+                sh 'ls -lh target/pulkit_project1.war'
+            }
+        }
 
+        stage('Archive Artifacts') {
+            steps {
                 archiveArtifacts(
-                    artifacts: 'target/*.jar',
+                    artifacts: 'target/pulkit_service1.jar,target/pulkit_project1.war',
                     fingerprint: true
                 )
+            }
+        }
+
+        stage('Build JAR Docker Image') {
+            steps {
+                sh '''
+                    docker build \
+                    -f Dockerfile.jar \
+                    -t ${DOCKERHUB_NAMESPACE}/pulkit-service1:latest .
+                '''
+            }
+        }
+
+        stage('Build WAR Docker Image') {
+            steps {
+                sh '''
+                    docker build \
+                    -f Dockerfile.war \
+                    -t ${DOCKERHUB_NAMESPACE}/pulkit-project1:latest .
+                '''
+            }
+        }
+
+        stage('Verify Docker Images') {
+            steps {
+                sh 'docker image ls'
             }
         }
     }
 
     post {
         success {
-            echo 'BUILD SUCCESSFUL! JAR ARCHIVED!'
+            echo 'SUCCESS: Both applications built and Docker images created.'
         }
 
         failure {
-            echo 'BUILD FAILED. Check the console output.'
+            echo 'FAILURE: Check the Jenkins console output.'
         }
     }
 }

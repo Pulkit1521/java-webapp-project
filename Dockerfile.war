@@ -1,0 +1,5 @@
+FROM tomcat:10.1-jre21-temurin-noble
+
+COPY target/pulkit_project1.war /usr/local/tomcat/webapps/ROOT.war
+
+EXPOSE 8080
