@@ -1,3 +1,4 @@
+
 pipeline {
     agent {
         label 'java-slave'
@@ -9,6 +10,8 @@ pipeline {
 
     environment {
         DOCKERHUB_NAMESPACE = 'pulkitsrivastava1521'
+        DOCKERHUB_REPOSITORY = 'pl-java-web-app'
+        DOCKERHUB_CREDENTIALS = credentials('dockerloginid')
     }
 
     stages {
@@ -24,13 +27,9 @@ pipeline {
         stage('Check Environment') {
             steps {
                 sh '''
-                    echo "===== HOSTNAME ====="
                     hostname
-                    echo "===== JAVA ====="
                     java -version
-                    echo "===== MAVEN ====="
                     mvn -version
-                    echo "===== DOCKER ====="
                     docker --version
                 '''
             }
@@ -64,7 +63,7 @@ pipeline {
                 sh '''
                     docker build \
                     -f Dockerfile.jar \
-                    -t ${DOCKERHUB_NAMESPACE}/pulkit-service1:latest .
+                    -t ${DOCKERHUB_NAMESPACE}/${DOCKERHUB_REPOSITORY}:jar-1 .
                 '''
             }
         }
@@ -74,7 +73,26 @@ pipeline {
                 sh '''
                     docker build \
                     -f Dockerfile.war \
-                    -t ${DOCKERHUB_NAMESPACE}/pulkit-project1:latest .
+                    -t ${DOCKERHUB_NAMESPACE}/${DOCKERHUB_REPOSITORY}:war-1 .
+                '''
+            }
+        }
+
+        stage('Login to Docker Hub') {
+            steps {
+                sh '''
+                    echo "$DOCKERHUB_CREDENTIALS_PSW" | docker login \
+                    --username "$DOCKERHUB_CREDENTIALS_USR" \
+                    --password-stdin
+                '''
+            }
+        }
+
+        stage('Push Images to Docker Hub') {
+            steps {
+                sh '''
+                    docker push ${DOCKERHUB_NAMESPACE}/${DOCKERHUB_REPOSITORY}:jar-1
+                    docker push ${DOCKERHUB_NAMESPACE}/${DOCKERHUB_REPOSITORY}:war-1
                 '''
             }
         }
@@ -87,8 +105,12 @@ pipeline {
     }
 
     post {
+        always {
+            sh 'docker logout || true'
+        }
+
         success {
-            echo 'SUCCESS: Both applications built and Docker images created.'
+            echo 'SUCCESS: Both applications built and pushed to Docker Hub.'
         }
 
         failure {
